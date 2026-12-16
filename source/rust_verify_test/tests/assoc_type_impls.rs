@@ -1110,3 +1110,40 @@ test_verify_one_file! {
         }
     } => Ok(())
 }
+
+// Soundness regression test for issue #2947. Eliminating `T` via `S::Item == &T` must keep the
+// bound as a hypothesis: it is the only thing saying that `S::Item` is a reference. If it is
+// dropped, the first impl's axiom also applies to `W<Plain>`, whose `Item` is `u8`.
+test_verify_one_file! {
+    #[test] assoc_type_equality_reference_target_keeps_bound_issue2947 verus_code! {
+        pub trait Source {
+            type Item;
+        }
+
+        pub struct Plain;
+
+        impl Source for Plain {
+            type Item = u8;
+        }
+
+        pub struct W<S>(S);
+
+        pub trait Tr {
+            spec fn f() -> int;
+        }
+
+        impl<'a, S: Source<Item = &'a T>, T: ?Sized + 'a> Tr for W<S> {
+            open spec fn f() -> int { 1 }
+        }
+
+        impl Tr for W<Plain> {
+            open spec fn f() -> int { 2 }
+        }
+
+        proof fn bad()
+            ensures false // FAILS
+        {
+            assert(<W<Plain> as Tr>::f() == 2);
+        }
+    } => Err(err) => assert_one_fails(err)
+}

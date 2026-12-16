@@ -1440,7 +1440,15 @@ pub(crate) fn fix_missing_trigger_params(
 
             // Substitute to eliminate A
             Arc::make_mut(typ_params).retain(|p| p != a);
-            Arc::make_mut(typ_bounds).remove(*i);
+            if !*via_ref {
+                // The bound is now `Proj == Proj`, so it is redundant.
+                // For `via_ref`, we keep it: after substitution it reads
+                // `Proj == &ProjectionDeref(Proj)`, the only hypothesis saying that `Proj`
+                // is a reference. Each axiom we emit is then an instance of the original one.
+                // The kept bound's target is not a bare type parameter, so it is not a
+                // candidate again.
+                Arc::make_mut(typ_bounds).remove(*i);
+            }
             let mut typ_substs: HashMap<Ident, Typ> = HashMap::new();
             typ_substs.insert(a.clone(), a_typ.clone());
             for (_, t) in substitutions.iter_mut() {
